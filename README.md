@@ -2,7 +2,7 @@
 
 Private-use Chrome desktop extension for preparing one Malaysia Digital Arrival Card registration at a time from reusable traveller profiles and saved trip details.
 
-**Download:** [MDAC Family Autofill v0.1.0](https://github.com/ernesttan1976/mdac-automation/releases/download/v0.1.0/MDAC-Family-Autofill-v0.1.0.zip)
+**Download:** [MDAC Family Autofill v0.1.0](https://tinyurl.com/2xzp9ttd)
 
 ## Screenshot walkthrough
 
