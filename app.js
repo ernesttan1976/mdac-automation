@@ -5,6 +5,7 @@ import {
   reencrypt, rotateRecoveryKey, unlockWithPassphrase, unlockWithRecoveryKey,
   validateProfile, validateTrip,
 } from "./core.js";
+import { ACCOMMODATION_CITIES, ACCOMMODATION_STATES } from "./accommodation-options.js";
 
 const app = document.querySelector("#app");
 let envelope = null;
@@ -41,8 +42,8 @@ const TRIP_FIELDS = [
   ["accommodationType", "Accommodation type", "select", "Choose the value matching MDAC.", [["01", "Hotel / motel / rest house"], ["02", "Residence of friends / relatives"], ["99", "Others"]]],
   ["address1", "Malaysian address line 1", "text"],
   ["address2", "Malaysian address line 2", "text"],
-  ["state", "State", "text", "Choose the exact MDAC state when the accommodation options are available."],
-  ["city", "City", "text", "Enter the exact city label or value available after selecting a state."],
+  ["state", "State", "select", "Choose the matching MDAC state."],
+  ["city", "City", "select", "Choose a city from the selected state’s MDAC options."],
   ["postcode", "Postcode", "text"],
 ];
 
@@ -124,7 +125,7 @@ function profileEditor(profile = {}) {
   return shell(`<section class="page"><div class="eyebrow">${isEdit ? "Traveller profile" : "New profile"}</div><h1>${isEdit ? `Edit ${escapeHtml(profile.displayName)}` : "Add a traveller"}</h1><p class="lede">Enter the details exactly as the traveller intends to provide them. Dates use the local date picker and are converted to MDAC’s DD/MM/YYYY format when filling.</p><form id="profile-form" data-id="${escapeHtml(profile.id ?? "")}"><div class="card"><div class="grid">${fields}</div></div><div class="actions"><button class="button primary" type="submit">Save traveller</button><button class="button" type="button" data-action="navigate" data-page="profiles">Cancel</button></div></form><p class="footnote">Validation checks required entries and date formats. It does not establish passport validity or eligibility to enter Malaysia.</p></section>`);
 }
 
-function overrideInput(passengerId, fieldName, override, shared) {
+function overrideInput(passengerId, fieldName, override, shared, overrideState = "", sharedState = "") {
   const id = `ov-${passengerId}-${fieldName}`;
   if (fieldName === "arrivalDate" || fieldName === "departureDate") {
     const label = fieldName === "arrivalDate" ? "Arrival date in Malaysia" : "Departure date / return date";
@@ -134,10 +135,42 @@ function overrideInput(passengerId, fieldName, override, shared) {
   if (!fieldDef) return "";
   const [, label, type, extra, options] = fieldDef;
   const help = fieldName === "mode" ? "Leave blank to use the shared trip answer." : fieldName === "transportNo" ? "A different value for this traveller; leave blank to inherit." : "Blank uses the shared value. Exact MDAC option matching is required for dropdowns.";
-  const control = options
-    ? `<select id="${id}" name="${id}"><option value="">Use shared answer${shared ? ` (${escapeHtml(shared)})` : ""}</option>${options.map(([value, text]) => `<option value="${escapeHtml(value)}"${selected(override, value)}>${escapeHtml(text)}</option>`).join("")}</select>`
+  const fieldOptions = fieldName === "state"
+    ? accommodationStateOptions()
+    : fieldName === "city"
+      ? accommodationCityOptions(overrideState || sharedState)
+      : options?.map(([value, optionLabel]) => ({ value, label: optionLabel }));
+  const control = fieldOptions
+    ? `<select id="${id}" name="${id}"><option value="">Use shared answer${shared ? ` (${escapeHtml(shared)})` : ""}</option>${fieldOptions.map(({ value, label: optionLabel }) => `<option value="${escapeHtml(value)}"${selected(override, value)}>${escapeHtml(optionLabel)}</option>`).join("")}</select>`
     : `<input id="${id}" name="${id}" type="${type === "select" ? "text" : type}" value="${escapeHtml(override ?? "")}" placeholder="${escapeHtml(shared ? `Shared: ${shared}` : "Use shared trip answer")}">`;
   return `<div class="field"><label for="${id}">${escapeHtml(label)} <span class="origin override">Passenger-specific change</span></label>${control}<small>${escapeHtml(help)}</small></div>`;
+}
+
+function accommodationStateOptions() {
+  return mdacDropdownOptions?.accommodationState?.length
+    ? mdacDropdownOptions.accommodationState
+    : ACCOMMODATION_STATES;
+}
+
+function resolveOption(options, value) {
+  const wanted = String(value ?? "").trim().toLocaleUpperCase();
+  if (!wanted) return null;
+  const byValue = options.filter((option) => String(option.value).trim().toLocaleUpperCase() === wanted);
+  if (byValue.length === 1) return byValue[0];
+  const byLabel = options.filter((option) => String(option.label).trim().toLocaleUpperCase() === wanted);
+  return byLabel.length === 1 ? byLabel[0] : null;
+}
+
+function accommodationCityOptions(stateValue) {
+  const state = resolveOption(accommodationStateOptions(), stateValue);
+  return state ? ACCOMMODATION_CITIES[state.value] ?? [] : [];
+}
+
+function setSelectOptions(select, options, value, placeholder) {
+  if (!(select instanceof HTMLSelectElement)) return;
+  const match = resolveOption(options, value);
+  select.innerHTML = `<option value="">${escapeHtml(placeholder)}</option>${options.map(({ value: optionValue, label }) => `<option value="${escapeHtml(optionValue)}">${escapeHtml(label)}</option>`).join("")}`;
+  select.value = match?.value ?? "";
 }
 
 function tripEditor(trip = {}) {
@@ -146,13 +179,18 @@ function tripEditor(trip = {}) {
   const passengers = records.profiles.map((profile) => {
     const isSelected = selectedIds.has(profile.id);
     const override = trip.overrides?.[profile.id] ?? {};
-    const overrideFields = OVERRIDE_FIELDS.map((name) => overrideInput(profile.id, name, override[name], trip[name])).join("");
+    const overrideFields = OVERRIDE_FIELDS.map((name) => overrideInput(profile.id, name, override[name], trip[name], override.state, trip.state)).join("");
     return `<div class="passenger"><div class="passenger-top"><input type="checkbox" name="passengers" value="${escapeHtml(profile.id)}" id="passenger-${escapeHtml(profile.id)}"${checked(isSelected)}><div class="avatar">${escapeHtml((profile.displayName || "?").trim().slice(0, 1).toUpperCase())}</div><label class="row-copy" for="passenger-${escapeHtml(profile.id)}"><div class="row-title">${escapeHtml(profile.displayName)}</div><div class="row-sub">Passport expires ${escapeHtml(formatMDACDate(profile.passportExpiry))}</div></label><span class="origin">Saved traveller</span></div><div class="override-box${isSelected ? "" : " hidden"}"><div class="override-label"><span>Passenger-specific changes</span><span class="origin trip">Blank inherits This trip</span></div><div class="grid">${overrideFields}</div></div></div>`;
   }).join("");
   const shared = TRIP_FIELDS.map(([name, label, type, help, options]) => {
-    const pageOptions = name === "lastPort" ? mdacDropdownOptions?.embark : name === "state" ? mdacDropdownOptions?.accommodationState : null;
-    const resolvedOptions = pageOptions?.length ? pageOptions.map(({ value, label: optionLabel }) => [value, optionLabel]) : options;
-    return field(name, label, trip[name] ?? "", pageOptions?.length ? "select" : type, help, resolvedOptions, ["mode", "lastPort", "transportNo"].includes(name) ? "required" : "");
+    const resolvedOptions = name === "state"
+      ? accommodationStateOptions().map(({ value, label: optionLabel }) => [value, optionLabel])
+      : name === "city"
+        ? accommodationCityOptions(trip.state).map(({ value, label: optionLabel }) => [value, optionLabel])
+        : name === "lastPort" && mdacDropdownOptions?.embark?.length
+          ? mdacDropdownOptions.embark.map(({ value, label: optionLabel }) => [value, optionLabel])
+          : options;
+    return field(name, label, trip[name] ?? "", type, help, resolvedOptions, ["mode", "lastPort", "transportNo"].includes(name) ? "required" : "");
   }).join("");
   const warnings = (trip.passengerIds ?? []).map((id) => {
     const profile = records.profiles.find((person) => person.id === id);
@@ -222,24 +260,31 @@ function updateProfileDropdowns() {
 function updateTripDropdowns() {
   const form = app.querySelector("#trip-form");
   if (!form) return;
-  const configs = [
-    ["lastPort", mdacDropdownOptions?.embark ?? []],
-    ["state", mdacDropdownOptions?.accommodationState ?? []],
-  ];
-  for (const [name, options] of configs) {
-    if (!options.length) continue;
-    const control = form.elements.namedItem(name);
-    if (!(control instanceof HTMLInputElement) && !(control instanceof HTMLSelectElement)) continue;
-    const wanted = String(control.value ?? "").trim().toLocaleUpperCase();
-    const select = document.createElement("select");
-    select.name = name;
-    select.id = name;
-    select.required = control.required;
-    select.dataset.userEdited = control.dataset.userEdited === "true" ? "true" : "false";
-    select.innerHTML = `<option value="">Choose…</option>${options.map(({ value, label }) => `<option value="${escapeHtml(value)}">${escapeHtml(label)}</option>`).join("")}`;
-    const match = options.find(({ value, label }) => String(value).trim().toLocaleUpperCase() === wanted || String(label).trim().toLocaleUpperCase() === wanted);
-    if (match) select.value = match.value;
-    control.replaceWith(select);
+  const lastPort = form.elements.namedItem("lastPort");
+  if (mdacDropdownOptions?.embark?.length) {
+    if (lastPort instanceof HTMLInputElement) {
+      const select = document.createElement("select");
+      select.name = "lastPort";
+      select.id = "lastPort";
+      select.required = lastPort.required;
+      select.dataset.userEdited = lastPort.dataset.userEdited === "true" ? "true" : "false";
+      lastPort.replaceWith(select);
+    }
+    setSelectOptions(form.elements.namedItem("lastPort"), mdacDropdownOptions.embark, lastPort.value, "Choose…");
+  }
+
+  const states = accommodationStateOptions();
+  const sharedState = form.elements.namedItem("state");
+  const sharedCity = form.elements.namedItem("city");
+  setSelectOptions(sharedState, states, sharedState?.value, "Choose…");
+  setSelectOptions(sharedCity, accommodationCityOptions(sharedState?.value), sharedCity?.value, sharedState?.value ? "Choose…" : "Choose a state first…");
+
+  for (const overrideState of form.querySelectorAll('select[name^="ov-"][name$="-state"]')) {
+    const overrideCityName = overrideState.name.replace(/state$/, "city");
+    const overrideCity = form.elements.namedItem(overrideCityName);
+    setSelectOptions(overrideState, states, overrideState.value, "Use shared answer");
+    const effectiveState = overrideState.value || sharedState?.value;
+    setSelectOptions(overrideCity, accommodationCityOptions(effectiveState), overrideCity?.value, "Use shared answer");
   }
 }
 
@@ -302,6 +347,7 @@ function render() {
   else if (route.page === "preview") html = previewPage();
   else html = dashboard();
   app.innerHTML = html;
+  if (route.page === "trip-editor") updateTripDropdowns();
 }
 
 function notify(message, kind = "success") {
@@ -536,7 +582,10 @@ app.addEventListener("submit", async (event) => {
 
 app.addEventListener("change", (event) => {
   if (event.target.matches("#profile-form select")) event.target.dataset.userEdited = "true";
-  if (event.target.matches("#trip-form select")) event.target.dataset.userEdited = "true";
+  if (event.target.matches("#trip-form select")) {
+    event.target.dataset.userEdited = "true";
+    if (event.target.name === "state" || event.target.name.endsWith("-state")) updateTripDropdowns();
+  }
   if (event.target.matches('input[name="passengers"]')) {
     const box = event.target.closest(".passenger")?.querySelector(".override-box");
     box?.classList.toggle("hidden", !event.target.checked);

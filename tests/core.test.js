@@ -5,6 +5,7 @@ import {
   loadBestEnvelope, normalizeRecords, parseISODate, persistEnvelope, rotateRecoveryKey, unlockWithPassphrase,
   unlockWithRecoveryKey, validateProfile, validateTrip,
 } from "../core.js";
+import { ACCOMMODATION_CITIES, ACCOMMODATION_STATES } from "../accommodation-options.js";
 
 const profile = {
   id: "p1", displayName: "Ari", passportName: "ARI TAN", passportNumber: "X12345",
@@ -25,6 +26,24 @@ test("calendar-month comparison clamps to the last valid day", () => {
 test("invalid calendar dates are rejected and MDAC dates are day-first", () => {
   assert.equal(parseISODate("2026-02-30"), null);
   assert.equal(formatMDACDate("2026-12-07"), "07/12/2026");
+});
+
+test("MDAC accommodation options cover all states and preserve city codes", () => {
+  const expectedCityCounts = { "01": 62, "02": 35, "03": 23, "04": 21, "05": 45, "06": 39, "07": 26, "08": 73, "09": 7, "10": 63, "11": 21, "12": 33, "13": 56, "14": 5, "15": 1, "16": 1 };
+  assert.equal(ACCOMMODATION_STATES.length, 16);
+  assert.equal(Object.keys(ACCOMMODATION_CITIES).length, ACCOMMODATION_STATES.length);
+  let cityCount = 0;
+  for (const state of ACCOMMODATION_STATES) {
+    const cities = ACCOMMODATION_CITIES[state.value];
+    assert.ok(cities.length > 0, `${state.label} must have a city option`);
+    assert.equal(cities.length, expectedCityCounts[state.value], `${state.label} city count must match the live form`);
+    assert.ok(cities.every((city) => city.value.startsWith(state.value)), `${state.label} city codes must be state-prefixed`);
+    assert.equal(new Set(cities.map((city) => city.value)).size, cities.length, `${state.label} city codes must be unique`);
+    cityCount += cities.length;
+  }
+  assert.equal(cityCount, 511);
+  assert.deepEqual(ACCOMMODATION_CITIES["15"], [{ value: "1501", label: "W.P LABUAN" }]);
+  assert.equal(ACCOMMODATION_CITIES["10"].filter((city) => city.label === "BANDAR PUNCAK ALAM").length, 2);
 });
 
 test("expiry warning uses arrival plus six calendar months and catches expired-at-arrival", () => {
