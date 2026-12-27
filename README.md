@@ -4,10 +4,55 @@ Private-use Chrome desktop extension for preparing one Malaysia Digital Arrival 
 
 **Download:** [MDAC Family Autofill v0.1.0](https://github.com/ernesttan1976/mdac-automation/releases/download/v0.1.0/MDAC-Family-Autofill-v0.1.0.zip)
 
+## Screenshot walkthrough
+
+These screenshots use synthetic demo values only (`TEST000001`, `TEST000002`, and `example.test` email addresses). Do not replace them with real passport details in screenshots.
+
+### Download the ZIP
+
+Open the [GitHub release](https://github.com/ernesttan1976/mdac-automation/releases/tag/v0.1.0) and download `MDAC-Family-Autofill-v0.1.0.zip`.
+
+<p><img src="docs/screenshots/01-github-release-download.png" alt="GitHub release page with the MDAC ZIP asset" width="720"></p>
+<p><img src="docs/screenshots/02-chrome-downloads.png" alt="Chrome download history showing the downloaded ZIP" width="720"></p>
+
+### Install manually in Chrome
+
+1. Extract the ZIP to a folder.
+2. Open `chrome://extensions` and switch on **Developer mode**.
+3. Choose **Load unpacked** and select the extracted folder containing `manifest.json`.
+
+<p><img src="docs/screenshots/03-chrome-developer-mode.png" alt="Chrome Extensions page with Developer mode on and Load unpacked available" width="720"></p>
+<p><img src="docs/screenshots/04-chrome-extension-installed.png" alt="MDAC Family Autofill shown as an installed Chrome extension" width="720"></p>
+
+### Create demo travellers and a trip
+
+Create the encrypted vault, save two demo traveller profiles, then make one trip and select both travellers. The values shown here are synthetic examples, not valid travel credentials.
+
+<p><img src="docs/screenshots/06-create-demo-vault.png" alt="Create the encrypted vault before adding demo data" width="420"></p>
+<p><img src="docs/screenshots/07-two-demo-travellers.png" alt="Two saved demo traveller profiles" width="420"></p>
+
+<details>
+<summary>View the trip setup and saved trip screenshots</summary>
+
+<p><img src="docs/screenshots/08-demo-trip-setup.png" alt="Demo trip form with both travellers selected and synthetic trip details" width="360"></p>
+<p><img src="docs/screenshots/09-demo-trip-board.png" alt="Saved demo trip showing both travellers" width="420"></p>
+</details>
+
+### Review the MDAC form before filling
+
+Open the official registration page and choose **Prepare form** for one traveller at a time. Review the preview before filling. The captured walkthrough stops at that review screen; no MDAC submission was made.
+
+<details>
+<summary>View the blank MDAC form and demo preview screenshots</summary>
+
+<p><img src="docs/screenshots/05-mdac-registration-form.png" alt="Official MDAC registration form before demo values are entered" width="720"></p>
+<p><img src="docs/screenshots/10-traveller-one-preview.png" alt="Pre-fill preview for the first synthetic demo traveller" width="420"></p>
+</details>
+
 ## Load in Chrome
 
 1. Open `chrome://extensions` and enable **Developer mode**.
-2. Choose **Load unpacked** and select this directory.
+2. Choose **Load unpacked** and select the extracted ZIP folder containing `manifest.json` (or the repository folder if using a source checkout).
 3. Open the extension from Chrome’s toolbar to use the side panel.
 4. Create a vault passphrase and save the recovery key shown after setup.
 5. Open the official MDAC registration page in the active tab `https://imigresen-online.imi.gov.my/mdac/`. Nationality, place-of-birth, and phone-code choices refresh silently when a traveller profile opens and when the MDAC page updates those lists. If the extension was already installed before updating its files, reload it at `chrome://extensions` and reload the MDAC tab.
