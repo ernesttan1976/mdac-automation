@@ -36,12 +36,12 @@ const PROFILE_FIELDS = [
 
 const TRIP_FIELDS = [
   ["mode", "Mode of travel", "select", "Choose the value matching MDAC.", [["1", "Air"], ["2", "Land"], ["3", "Sea"]]],
-  ["lastPort", "Last port of embarkation", "text", "Enter the location as it appears in MDAC. The value must match an available option exactly."],
+  ["lastPort", "Last port of embarkation", "text", "Choose the exact option from MDAC’s fixed list when available."],
   ["transportNo", "Flight / Vessel / Transportation No.", "text", "Enter the value requested by MDAC for this trip. Do not assume a car plate is appropriate."],
   ["accommodationType", "Accommodation type", "select", "Choose the value matching MDAC.", [["01", "Hotel / motel / rest house"], ["02", "Residence of friends / relatives"], ["99", "Others"]]],
   ["address1", "Malaysian address line 1", "text"],
   ["address2", "Malaysian address line 2", "text"],
-  ["state", "State", "text", "Enter the exact MDAC state value or label."],
+  ["state", "State", "text", "Choose the exact MDAC state when the accommodation options are available."],
   ["city", "City", "text", "Enter the exact city label or value available after selecting a state."],
   ["postcode", "Postcode", "text"],
 ];
@@ -149,7 +149,11 @@ function tripEditor(trip = {}) {
     const overrideFields = OVERRIDE_FIELDS.map((name) => overrideInput(profile.id, name, override[name], trip[name])).join("");
     return `<div class="passenger"><div class="passenger-top"><input type="checkbox" name="passengers" value="${escapeHtml(profile.id)}" id="passenger-${escapeHtml(profile.id)}"${checked(isSelected)}><div class="avatar">${escapeHtml((profile.displayName || "?").trim().slice(0, 1).toUpperCase())}</div><label class="row-copy" for="passenger-${escapeHtml(profile.id)}"><div class="row-title">${escapeHtml(profile.displayName)}</div><div class="row-sub">Passport expires ${escapeHtml(formatMDACDate(profile.passportExpiry))}</div></label><span class="origin">Saved traveller</span></div><div class="override-box${isSelected ? "" : " hidden"}"><div class="override-label"><span>Passenger-specific changes</span><span class="origin trip">Blank inherits This trip</span></div><div class="grid">${overrideFields}</div></div></div>`;
   }).join("");
-  const shared = TRIP_FIELDS.map(([name, label, type, help, options]) => field(name, label, trip[name] ?? "", type, help, options, ["mode", "lastPort", "transportNo"].includes(name) ? "required" : "")).join("");
+  const shared = TRIP_FIELDS.map(([name, label, type, help, options]) => {
+    const pageOptions = name === "lastPort" ? mdacDropdownOptions?.embark : name === "state" ? mdacDropdownOptions?.accommodationState : null;
+    const resolvedOptions = pageOptions?.length ? pageOptions.map(({ value, label: optionLabel }) => [value, optionLabel]) : options;
+    return field(name, label, trip[name] ?? "", pageOptions?.length ? "select" : type, help, resolvedOptions, ["mode", "lastPort", "transportNo"].includes(name) ? "required" : "");
+  }).join("");
   const warnings = (trip.passengerIds ?? []).map((id) => {
     const profile = records.profiles.find((person) => person.id === id);
     const warning = profile && expiryWarning(profile, mergedTrip(trip, profile.id));
@@ -184,6 +188,7 @@ async function loadDropdownOptions() {
     await chrome.storage.local.set({ mdacDropdownOptions: result.options });
     mdacDropdownOptions = result.options;
     if (route.page === "profile-editor") updateProfileDropdowns();
+    if (route.page === "trip-editor") updateTripDropdowns();
   } catch { /* Keep cached options and keep the profile form uninterrupted. */ }
 }
 
@@ -211,6 +216,30 @@ function updateProfileDropdowns() {
     const wanted = select.dataset.userEdited === "true" ? currentValue : (savedValue || currentValue);
     select.innerHTML = `<option value="">Choose…</option>${options.map(({ value, label }) => `<option value="${escapeHtml(value)}">${escapeHtml(label)}</option>`).join("")}`;
     select.value = options.some(({ value }) => String(value) === String(wanted)) ? wanted : "";
+  }
+}
+
+function updateTripDropdowns() {
+  const form = app.querySelector("#trip-form");
+  if (!form) return;
+  const configs = [
+    ["lastPort", mdacDropdownOptions?.embark ?? []],
+    ["state", mdacDropdownOptions?.accommodationState ?? []],
+  ];
+  for (const [name, options] of configs) {
+    if (!options.length) continue;
+    const control = form.elements.namedItem(name);
+    if (!(control instanceof HTMLInputElement) && !(control instanceof HTMLSelectElement)) continue;
+    const wanted = String(control.value ?? "").trim().toLocaleUpperCase();
+    const select = document.createElement("select");
+    select.name = name;
+    select.id = name;
+    select.required = control.required;
+    select.dataset.userEdited = control.dataset.userEdited === "true" ? "true" : "false";
+    select.innerHTML = `<option value="">Choose…</option>${options.map(({ value, label }) => `<option value="${escapeHtml(value)}">${escapeHtml(label)}</option>`).join("")}`;
+    const match = options.find(({ value, label }) => String(value).trim().toLocaleUpperCase() === wanted || String(label).trim().toLocaleUpperCase() === wanted);
+    if (match) select.value = match.value;
+    control.replaceWith(select);
   }
 }
 
@@ -250,7 +279,7 @@ function previewPage() {
   const warning = expiryWarning(profile, effectiveTrip);
   const missing = [...validateProfile(profile), ...validateTrip(effectiveTrip)];
   if (previewCheck?.accommodationRequired) {
-    for (const [key, label] of [["accommodationType", "accommodation type"], ["address1", "Malaysian address line 1"], ["state", "accommodation state"], ["city", "accommodation city"], ["postcode", "accommodation postcode"]]) if (!String(effectiveTrip[key] ?? "").trim()) missing.push(`${label} (required by the current MDAC form)`);
+    for (const [key, label] of [["accommodationType", "accommodation type"], ["state", "accommodation state"], ["city", "accommodation city"], ["postcode", "accommodation postcode"]]) if (!String(effectiveTrip[key] ?? "").trim()) missing.push(`${label} (required by the current MDAC form)`);
   }
   const rows = previewRows(profile, effectiveTrip).map(([label, value, origin]) => `<div class="preview-item"><div class="preview-label">${escapeHtml(label)}</div><div class="preview-value">${escapeHtml(value || "Not entered")}</div><span class="origin ${origin.includes("Passenger") ? "override" : origin === "This trip" ? "trip" : ""}">${escapeHtml(origin)}</span></div>`).join("");
   const pageStatus = previewCheck === null ? `<div class="notice">Checking the active tab and the current MDAC form mapping…</div>` : alertBox(previewCheck.reason, previewCheck.ok ? "success" : "error");
@@ -339,7 +368,7 @@ async function fillCurrentForm() {
       render();
       return;
     }
-    if (inspection.accommodationRequired && ["accommodationType", "address1", "state", "city", "postcode"].some((name) => !String(effectiveTrip[name] ?? "").trim())) {
+    if (inspection.accommodationRequired && ["accommodationType", "state", "city", "postcode"].some((name) => !String(effectiveTrip[name] ?? "").trim())) {
       previewFillResult = { ok: false, reason: "The current MDAC form requires accommodation details. Return to the trip editor and complete all required accommodation answers." };
       render();
       return;
@@ -507,6 +536,7 @@ app.addEventListener("submit", async (event) => {
 
 app.addEventListener("change", (event) => {
   if (event.target.matches("#profile-form select")) event.target.dataset.userEdited = "true";
+  if (event.target.matches("#trip-form select")) event.target.dataset.userEdited = "true";
   if (event.target.matches('input[name="passengers"]')) {
     const box = event.target.closest(".passenger")?.querySelector(".override-box");
     box?.classList.toggle("hidden", !event.target.checked);
@@ -539,8 +569,8 @@ app.addEventListener("click", async (event) => {
     });
     route = { page: "profiles" };
     await saveRecords({ profiles, trips });
-  } else if (action === "new-trip") { route = { page: "trip-editor" }; render(); }
-  else if (action === "edit-trip") { route = { page: "trip-editor", id: button.dataset.id }; render(); }
+  } else if (action === "new-trip") { route = { page: "trip-editor" }; render(); await loadDropdownOptions(); }
+  else if (action === "edit-trip") { route = { page: "trip-editor", id: button.dataset.id }; render(); await loadDropdownOptions(); }
   else if (action === "delete-trip") {
     const trip = records.trips.find((item) => item.id === button.dataset.id);
     if (!trip || !confirm(`Delete the trip “${trip.label}”? Traveller profiles will remain.`)) return;
@@ -603,6 +633,7 @@ chrome.storage.onChanged.addListener((changes, areaName) => {
   if (areaName === "local" && changes.mdacDropdownOptions?.newValue) {
     mdacDropdownOptions = changes.mdacDropdownOptions.newValue;
     if (route.page === "profile-editor") updateProfileDropdowns();
+    if (route.page === "trip-editor") updateTripDropdowns();
     return;
   }
   const vaultSyncChanged = changes.mdacEncryptedVaultManifest?.newValue || Object.keys(changes).some((key) => key.startsWith("mdacVaultChunk_"));

@@ -142,6 +142,8 @@ function dropdownOptionLists(form) {
     nationality: optionList(form, "nationality"),
     placeOfBirth: optionList(form, "pob"),
     phoneRegion: optionList(form, "region"),
+    embark: optionList(form, "embark"),
+    accommodationState: optionList(form, "accommodationState"),
   };
 }
 
@@ -159,7 +161,7 @@ async function readDropdownOptions() {
   if (invalid.length) return { ok: false, reason: `MDAC dropdown controls are missing or ambiguous: ${invalid.join(", ")}. The page mapping needs review.` };
 
   let lists = dropdownOptionLists(form);
-  const complete = () => Object.values(lists).every((items) => items.length > 0);
+  const complete = () => ["nationality", "placeOfBirth", "phoneRegion"].every((key) => lists[key].length > 0);
   if (!complete()) {
     await waitFor(() => {
       lists = dropdownOptionLists(form);
@@ -176,7 +178,7 @@ async function cacheInitialDropdownOptions() {
   const result = await readDropdownOptions();
   if (!result.ok) return;
   const { mdacDropdownOptions } = await chrome.storage.local.get("mdacDropdownOptions");
-  const keys = ["nationality", "placeOfBirth", "phoneRegion"];
+  const keys = ["nationality", "placeOfBirth", "phoneRegion", "embark", "accommodationState"];
   const unchanged = keys.every((key) => JSON.stringify(mdacDropdownOptions?.[key]) === JSON.stringify(result.options[key]));
   if (!unchanged) await chrome.storage.local.set({ mdacDropdownOptions: result.options });
 }
@@ -201,7 +203,7 @@ function scheduleDropdownOptionCache() {
 function observeDropdownOptions() {
   const form = getForm();
   if (!form) return;
-  const names = ["nationality", "pob", "region"];
+  const names = ["nationality", "pob", "region", "embark", "accommodationState"];
   const observer = new MutationObserver(scheduleDropdownOptionCache);
   for (const name of names) {
     const select = findControl(form, name);
@@ -250,11 +252,10 @@ function preflight(profile, trip, form) {
     accommodationCity: trip.city,
     accommodationPostcode: trip.postcode,
   });
-  const absentValues = Object.entries(values).filter(([name, value]) => name !== "accommodationAddress2" && !String(value ?? "").trim()).map(([name]) => name);
+  const absentValues = Object.entries(values).filter(([name, value]) => !["accommodationAddress1", "accommodationAddress2"].includes(name) && !String(value ?? "").trim()).map(([name]) => name);
   if (absentValues.length) return { error: `The preview has no value for required MDAC controls: ${absentValues.join(", ")}. Update the traveller or trip first.` };
   if (requiredAccommodation) {
     const address = String(values.accommodationAddress1).trim();
-    if (address.split(" ").length < 3) return { error: "MDAC requires at least three space-separated parts in Address (In Malaysia), line 1." };
     if (/^(NA|N\/A|NULL|NIL)$/i.test(address)) return { error: "MDAC does not accept NA, N/A, NULL, or NIL as the accommodation address." };
     if (!/^\d{5}$/.test(String(values.accommodationPostcode))) return { error: "MDAC requires a five-digit accommodation postcode." };
     if (String(values.accommodationAddress1).length > 100 || String(values.accommodationAddress2 ?? "").length > 100) return { error: "MDAC accommodation address lines allow up to 100 characters each." };
