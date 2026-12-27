@@ -1,0 +1,19 @@
+{
+  "manifest_version": 3,
+  "name": "MDAC Family Autofill",
+  "version": "0.1.0",
+  "description": "Prepare individual Malaysia Digital Arrival Card forms from encrypted traveller and trip records.",
+  "minimum_chrome_version": "114",
+  "permissions": ["storage", "sidePanel"],
+  "host_permissions": ["https://imigresen-online.imi.gov.my/mdac/*"],
+  "background": { "service_worker": "background.js" },
+  "action": { "default_title": "Open MDAC Family Autofill" },
+  "side_panel": { "default_path": "sidepanel.html" },
+  "content_scripts": [
+    {
+      "matches": ["https://imigresen-online.imi.gov.my/mdac/*"],
+      "js": ["content.js"],
+      "run_at": "document_idle"
+    }
+  ]
+}
